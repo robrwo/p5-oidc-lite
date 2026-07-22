@@ -200,13 +200,18 @@ sub verify {
     $self->key('')
         unless($self->key);
 
-    unless ($self->alg) {
-        if ($self->header->{alg}) {
-            $self->alg($self->header->{alg});
-        } else {
-            $self->alg('none');
-        }
-    }
+    # SECURITY: the accepted signature algorithm MUST be pinned by the
+    # caller and MUST NOT be taken from the (attacker-controlled) token
+    # header. Sourcing the accepted-algorithm allowlist from the token
+    # enables alg=none forgery and RS->HS key confusion (forge by signing
+    # HS256 with the verifier's RSA public key). Refuse to verify a token
+    # whose algorithm was not pinned by the caller, and never accept
+    # "none" (an OpenID Connect ID Token must carry a real signature).
+    # See RFC 8725 (JWT BCP) section 3.1 "Use Algorithm-Specific Validation".
+    return 0
+        unless($self->alg);
+    return 0
+        if($self->alg eq 'none');
 
     my $payload = undef;
     eval{
